@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TEI Fuel Reimbursement Validator</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap');
+
+  :root {
+    --bg: #0f1117; --surface: #181c27; --surface2: #1e2333; --border: #2a3040;
+    --accent: #3b82f6; --accent2: #10b981; --warn: #f59e0b; --danger: #ef4444;
+    --text: #e2e8f0; --text2: #94a3b8; --text3: #4a5568;
+    --mono: 'IBM Plex Mono', monospace; --sans: 'IBM Plex Sans', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: var(--sans); background: var(--bg); color: var(--text); min-height: 100vh; font-size: 14px; }
+
+  header { border-bottom: 1px solid var(--border); padding: 16px 32px; display: flex; align-items: center; justify-content: space-between; background: var(--surface); }
+  .logo { font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--accent); letter-spacing: 0.08em; text-transform: uppercase; }
+  .logo span { color: var(--text2); font-weight: 400; }
+  .period-badge { font-family: var(--mono); font-size: 11px; color: var(--text2); background: var(--surface2); border: 1px solid var(--border); padding: 4px 10px; border-radius: 4px; }
+
+  main { max-width: 900px; margin: 0 auto; padding: 32px 24px; }
+
+  .steps { display: flex; gap: 0; margin-bottom: 36px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .step { flex: 1; padding: 12px 16px; display: flex; align-items: center; gap: 10px; background: var(--surface); border-right: 1px solid var(--border); transition: all 0.2s; }
+  .step:last-child { border-right: none; }
+  .step.active { background: var(--surface2); }
+  .step-num { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 11px; color: var(--text3); flex-shrink: 0; }
+  .step.active .step-num { border-color: var(--accent); color: var(--accent); }
+  .step.done .step-num { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+  .step-label { font-size: 12px; color: var(--text2); font-weight: 500; }
+  .step.active .step-label { color: var(--text); }
+
+  .upload-section { display: flex; flex-direction: column; gap: 20px; }
+
+  .upload-card-single {
+    border: 2px dashed var(--border); border-radius: 12px; padding: 40px 32px;
+    text-align: center; cursor: pointer; transition: all 0.2s; background: var(--surface);
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  }
+  .upload-card-single:hover { border-color: var(--accent); background: var(--surface2); }
+  .upload-card-single.has-file { border-color: var(--accent2); border-style: solid; }
+  .upload-card-single input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .upload-icon { font-size: 40px; line-height: 1; }
+  .upload-label { font-family: var(--mono); font-size: 13px; font-weight: 600; letter-spacing: 0.06em; color: var(--accent); text-transform: uppercase; }
+  .upload-sub { font-size: 12px; color: var(--text3); line-height: 1.6; max-width: 400px; }
+  .file-info { font-family: var(--mono); font-size: 12px; color: var(--accent2); background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.3); padding: 4px 12px; border-radius: 4px; }
+
+  .config-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: flex-end; }
+  .field-group { display: flex; flex-direction: column; gap: 6px; }
+  .field-label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em; color: var(--text3); text-transform: uppercase; }
+  .field-input { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 10px 14px; color: var(--text); font-family: var(--mono); font-size: 13px; width: 100%; outline: none; transition: border-color 0.2s; }
+  .field-input:focus { border-color: var(--accent); }
+
+  .btn { padding: 10px 22px; border-radius: 6px; border: none; cursor: pointer; font-family: var(--sans); font-size: 13px; font-weight: 500; transition: all 0.15s; white-space: nowrap; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: #2563eb; }
+  .btn-primary:disabled { background: var(--border); color: var(--text3); cursor: not-allowed; }
+  .btn-success { background: var(--accent2); color: #fff; }
+  .btn-success:hover { background: #059669; }
+  .btn-ghost { background: transparent; border: 1px solid var(--border); color: var(--text2); }
+  .btn-ghost:hover { border-color: var(--text2); color: var(--text); }
+
+  .info-box { font-size: 12px; color: var(--text3); line-height: 1.7; padding: 14px 18px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
+  .info-box strong { color: var(--text2); }
+
+  .progress-section { display: none; flex-direction: column; gap: 16px; }
+  .progress-bar-wrap { background: var(--surface2); border-radius: 4px; height: 4px; overflow: hidden; }
+  .progress-bar { height: 100%; background: var(--accent); border-radius: 4px; transition: width 0.3s ease; width: 0%; }
+  .progress-log { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; font-family: var(--mono); font-size: 11px; color: var(--text2); height: 200px; overflow-y: auto; line-height: 1.8; }
+  .log-line { display: flex; gap: 8px; }
+  .log-line .ts { color: var(--text3); }
+  .log-line.ok .msg { color: var(--accent2); }
+  .log-line.warn .msg { color: var(--warn); }
+  .log-line.err .msg { color: var(--danger); }
+  .log-line.info .msg { color: var(--accent); }
+
+  .results-section { display: none; flex-direction: column; gap: 20px; }
+  .summary-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .summary-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 4px; }
+  .summary-card .sc-label { font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.06em; font-family: var(--mono); }
+  .summary-card .sc-value { font-size: 28px; font-family: var(--mono); font-weight: 600; color: var(--text); line-height: 1; margin-top: 4px; }
+  .summary-card.matched .sc-value { color: var(--accent2); }
+  .summary-card.flagged .sc-value { color: var(--warn); }
+
+  .table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .table-header { padding: 14px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .table-title { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--text); letter-spacing: 0.04em; text-transform: uppercase; }
+  .filter-tabs { display: flex; gap: 4px; }
+  .filter-tab { padding: 4px 10px; border-radius: 4px; font-size: 11px; font-family: var(--mono); cursor: pointer; border: 1px solid var(--border); background: transparent; color: var(--text2); transition: all 0.15s; }
+  .filter-tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  thead th { padding: 10px 14px; text-align: left; font-family: var(--mono); font-size: 10px; font-weight: 600; color: var(--text3); letter-spacing: 0.06em; text-transform: uppercase; background: var(--surface2); border-bottom: 1px solid var(--border); }
+  tbody tr { border-bottom: 1px solid var(--border); transition: background 0.1s; }
+  tbody tr:last-child { border-bottom: none; }
+  tbody tr:hover { background: var(--surface2); }
+  tbody td { padding: 10px 14px; color: var(--text); vertical-align: top; }
+  .mono { font-family: var(--mono); font-size: 11px; }
+
+  .status-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 3px; font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: 0.04em; }
+  .pill-matched { background: rgba(16,185,129,0.15); color: #34d399; border: 1px solid rgba(16,185,129,0.3); }
+  .pill-flagged { background: rgba(245,158,11,0.15); color: #fbbf24; border: 1px solid rgba(245,158,11,0.3); }
+  .flag-reason { font-size: 10px; color: var(--warn); font-style: italic; margin-top: 3px; }
+
+  .detail-row { display: none; }
+  .detail-row td { padding: 0 14px 14px; background: var(--surface2); }
+  .detail-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 12px; background: var(--bg); border-radius: 6px; border: 1px solid var(--border); }
+  .detail-item { display: flex; flex-direction: column; gap: 2px; }
+  .detail-item .dk { font-size: 10px; color: var(--text3); font-family: var(--mono); }
+  .detail-item .dv { font-size: 12px; color: var(--text); font-family: var(--mono); }
+  .expand-btn { background: none; border: none; color: var(--text3); cursor: pointer; font-size: 12px; padding: 2px 6px; border-radius: 3px; transition: color 0.15s; }
+  .expand-btn:hover { color: var(--text); }
+  .scrollable-table { max-height: 500px; overflow-y: auto; }
+  .actions-row { display: flex; gap: 10px; justify-content: flex-end; }
+  .notif { position: fixed; bottom: 24px; right: 24px; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 12px 18px; font-size: 13px; display: none; align-items: center; gap: 10px; z-index: 100; box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
+  .notif.show { display: flex; }
+  .notif.success { border-color: var(--accent2); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">TEI <span>/</span> Fuel Reimbursement Validator</div>
+  <div class="period-badge" id="period-badge">No period loaded</div>
+</header>
+
+<main>
+  <div class="steps">
+    <div class="step active" id="step1"><div class="step-num">1</div><div class="step-label">Upload batch PDF</div></div>
+    <div class="step" id="step2"><div class="step-num">2</div><div class="step-label">AI reads & classifies</div></div>
+    <div class="step" id="step3"><div class="step-num">3</div><div class="step-label">Review matches</div></div>
+    <div class="step" id="step4"><div class="step-num">4</div><div class="step-label">Export to Excel</div></div>
+  </div>
+
+  <!-- STEP 1: Upload -->
+  <div class="upload-section" id="upload-section">
+
+    <div class="upload-card-single" id="upload-card">
+      <input type="file" id="batch-file" accept=".pdf,image/*" onchange="handleFile(this)">
+      <div class="upload-icon">📂</div>
+      <div class="upload-label">Upload your batch PDF</div>
+      <div class="upload-sub">Drop the full scanned file here — receipts, trip tickets, and runsheets all in one PDF. The AI will automatically identify each page type and group them by trip.</div>
+      <div class="file-info" id="file-info" style="display:none"></div>
+    </div>
+
+    <div class="config-row">
+      <div class="field-group">
+        <div class="field-label">Anthropic API Key</div>
+        <input class="field-input" type="password" id="api-key" placeholder="sk-ant-..." autocomplete="off" oninput="checkReady()">
+      </div>
+      <div class="field-group">
+        <div class="field-label">Billing Period</div>
+        <input class="field-input" type="text" id="billing-period" placeholder="e.g. Jan 1-15, 2026">
+      </div>
+      <button class="btn btn-primary" id="process-btn" onclick="startProcessing()" disabled>
+        Run AI Extraction →
+      </button>
+    </div>
+
+    <div class="info-box">
+      <strong>How it works:</strong> Upload your single scanned PDF containing all receipts, trip tickets, and runsheets for the cutoff period. The AI reads each page, identifies whether it's a receipt (OR), trip ticket, or linehaul runsheet, extracts the key fields, then automatically groups and matches them by Linehaul Trip No. and plate number. Unmatched or inconsistent trips are flagged for review before export.
+    </div>
+  </div>
+
+  <!-- STEP 2: Progress -->
+  <div class="progress-section" id="progress-section">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <div style="font-size:13px;color:var(--text2)" id="progress-label">Reading documents...</div>
+      <div style="font-family:var(--mono);font-size:12px;color:var(--text3)" id="progress-count"></div>
+    </div>
+    <div class="progress-bar-wrap"><div class="progress-bar" id="progress-bar"></div></div>
+    <div class="progress-log" id="progress-log"></div>
+  </div>
+
+  <!-- STEP 3+4: Results -->
+  <div class="results-section" id="results-section">
+    <div class="summary-cards">
+      <div class="summary-card"><div class="sc-label">Total trips</div><div class="sc-value" id="stat-total">0</div></div>
+      <div class="summary-card matched"><div class="sc-label">✓ Matched</div><div class="sc-value" id="stat-matched">0</div></div>
+      <div class="summary-card flagged"><div class="sc-label">⚠ Flagged</div><div class="sc-value" id="stat-flagged">0</div></div>
+      <div class="summary-card" style="border-color:var(--accent2)"><div class="sc-label">Total Amount (₱)</div><div class="sc-value" id="stat-amount" style="font-size:18px;color:var(--accent2)">0.00</div></div>
+    </div>
+
+    <div class="table-wrap">
+      <div class="table-header">
+        <div class="table-title">Extracted Trips</div>
+        <div class="filter-tabs">
+          <button class="filter-tab active" onclick="filterTable('all',this)">All</button>
+          <button class="filter-tab" onclick="filterTable('matched',this)">Matched</button>
+          <button class="filter-tab" onclick="filterTable('flagged',this)">Flagged</button>
+        </div>
+      </div>
+      <div class="scrollable-table">
+        <table id="results-table">
+          <thead>
+            <tr>
+              <th>#</th><th>Linehaul Trip No.</th><th>Date</th><th>Plate</th>
+              <th>Driver</th><th>Route</th><th>OR No.</th><th>Gas Station</th>
+              <th>Liters</th><th>Amount (₱)</th><th>Status</th><th></th>
+            </tr>
+          </thead>
+          <tbody id="results-body"><tr><td colspan="12" style="text-align:center;padding:40px;color:var(--text3)">No results yet</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="actions-row">
+      <button class="btn btn-ghost" onclick="resetApp()">← Start over</button>
+      <button class="btn btn-success" onclick="exportToExcel()">⬇ Export to Excel</button>
+    </div>
+  </div>
+</main>
+
+<div class="notif" id="notif"></div>
+
+<script>
+const state = { file: null, results: [], filter: 'all' };
+
+function handleFile(input) {
+  const file = input.files[0];
+  if (!file) return;
+  state.file = file;
+  const card = document.getElementById('upload-card');
+  const info = document.getElementById('file-info');
+  card.classList.add('has-file');
+  info.style.display = 'inline-block';
+  info.textContent = file.name + ' (' + (file.size / 1024 / 1024).toFixed(1) + ' MB)';
+  checkReady();
+}
+
+function checkReady() {
+  const hasFile = !!state.file;
+  const hasKey = document.getElementById('api-key').value.trim().length > 10;
+  document.getElementById('process-btn').disabled = !(hasFile && hasKey);
+}
+
+function setStep(n) {
+  for (let i = 1; i <= 4; i++) {
+    const el = document.getElementById('step' + i);
+    el.classList.remove('active','done');
+    if (i < n) el.classList.add('done');
+    if (i === n) el.classList.add('active');
+  }
+}
+
+function addLog(msg, type='info') {
+  const log = document.getElementById('progress-log');
+  const ts = new Date().toTimeString().slice(0,8);
+  const line = document.createElement('div');
+  line.className = 'log-line ' + type;
+  line.innerHTML = `<span class="ts">${ts}</span><span class="msg">${msg}</span>`;
+  log.appendChild(line);
+  log.scrollTop = log.scrollHeight;
+}
+
+function setProgress(val, label, count) {
+  document.getElementById('progress-bar').style.width = val + '%';
+  if (label) document.getElementById('progress-label').textContent = label;
+  if (count !== undefined) document.getElementById('progress-count').textContent = count;
+}
+
+async function fileToBase64(file) {
+  return new Promise((res, rej) => {
+    const reader = new FileReader();
+    reader.onload = () => res(reader.result.split(',')[1]);
+    reader.onerror = rej;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function startProcessing() {
+  const apiKey = document.getElementById('api-key').value.trim();
+  const period = document.getElementById('billing-period').value.trim();
+  if (period) document.getElementById('period-badge').textContent = period;
+
+  document.getElementById('upload-section').style.display = 'none';
+  document.getElementById('progress-section').style.display = 'flex';
+  setStep(2);
+
+  addLog('Reading your batch PDF...', 'info');
+  setProgress(10, 'Sending to AI for analysis...');
+
+  try {
+    const base64 = await fileToBase64(state.file);
+    const mediaType = state.file.type || 'application/pdf';
+
+    const systemPrompt = `You are a fuel reimbursement validation assistant for Truckmans Enterprises Inc (TEI), a Philippine trucking company operating SPX linehaul routes.
+
+You will receive a scanned PDF containing multiple documents mixed together: fuel receipts (OR/Sales Invoice), SPX Linehaul Trip Runsheets, and Trip Tickets. 
+
+Your job:
+1. Identify every document in the PDF and classify it as: "receipt", "runsheet", or "tripticket"
+2. Extract the key fields from each
+3. Group them into trips: each trip = 1 runsheet + 1 trip ticket + 1 receipt
+4. Match them using Linehaul Trip No. as the primary key, then plate number and date as secondary keys
+5. Flag any trip where documents are missing or data doesn't match
+
+For RECEIPTS extract: or_number, date (YYYY-MM-DD), time, plate_number (from "Sold To" field), gas_station_name, gas_station_address, tin_number, fuel_type, liters (number), price_per_liter (number), amount (number)
+
+For RUNSHEETS extract: transmittal_number (the LT... code), trip_date (YYYY-MM-DD), driver_name, driver_id, vehicle_number, plate_number, trip_route, origin, destination, distance_km, qty_to, qty_parcel
+
+For TRIP TICKETS extract: trip_ticket_number (the LT... code), date (YYYY-MM-DD), plate_number, driver_name, driver_id, fleet_type, origin, destination, fuel_allocated_liters, linehaul_trip_ref
+
+IMPORTANT MATCHING RULES:
+- The Linehaul Trip No. on the runsheet and trip ticket should be the same (minor typos are normal - match if 90% similar)
+- Receipt plate (from "Sold To") must match the plate on runsheet/trip ticket
+- Receipt date may differ by 1-2 days from trip date — this is NORMAL (drivers fuel before/after midnight). Flag as "verify" not "flagged"
+- One receipt covers one forward trip leg
+
+Return ONLY valid JSON in this exact format, no other text:
+{
+  "trips": [
+    {
+      "linehaul_trip_no": "LT...",
+      "trip_ticket_no": "...",
+      "date_trip": "YYYY-MM-DD",
+      "date_receipt": "YYYY-MM-DD",
+      "fleet_type": "6WF or 10WH etc",
+      "origin": "SOC X",
+      "destination": "SOC X or location",
+      "driver_name": "full name",
+      "driver_id": "ID number",
+      "plate_no": "plate",
+      "or_number": "OR number",
+      "gas_station": "name",
+      "gas_station_address": "address",
+      "tin_number": "TIN",
+      "liters": number,
+      "allocated_liters": number,
+      "price_per_liter": number,
+      "amount": number,
+      "status": "matched" or "verify" or "flagged",
+      "flags": ["reason1", "reason2"]
+    }
+  ],
+  "unmatched_docs": ["description of any doc that could not be grouped"]
+}`;
+
+    const contentArr = [
+      { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: base64 } },
+      { type: 'text', text: 'Please analyze this batch PDF and extract all fuel reimbursement trip data. Group each receipt with its matching runsheet and trip ticket. Return only valid JSON.' }
+    ];
+
+    addLog('AI is reading and classifying all pages...', 'info');
+    setProgress(30, 'AI analyzing documents...');
+
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01'
+      },
+      body: JSON.stringify({
+        model: 'claude-opus-4-6',
+        max_tokens: 4000,
+        system: systemPrompt,
+        messages: [{ role: 'user', content: contentArr }]
+      })
+    });
+
+    if (!response.ok) {
+      const err = await response.json();
+      throw new Error(err.error?.message || 'API error ' + response.status);
+    }
+
+    setProgress(80, 'Parsing results...');
+    addLog('AI finished reading — parsing trip data...', 'ok');
+
+    const data = await response.json();
+    const text = data.content.map(b => b.text || '').join('');
+    const clean = text.replace(/```json|```/g, '').trim();
+
+    let parsed;
+    try {
+      parsed = JSON.parse(clean);
+    } catch(e) {
+      const jsonMatch = clean.match(/\{[\s\S]*\}/);
+      if (jsonMatch) parsed = JSON.parse(jsonMatch[0]);
+      else throw new Error('Could not parse AI response as JSON');
+    }
+
+    const trips = parsed.trips || [];
+    const unmatched = parsed.unmatched_docs || [];
+
+    state.results = trips;
+
+    setProgress(100, 'Done!');
+    addLog(`✓ Found ${trips.length} trip(s)`, 'ok');
+    if (unmatched.length > 0) {
+      unmatched.forEach(u => addLog(`⚠ Unmatched: ${u}`, 'warn'));
+    }
+
+    const matched = trips.filter(t => t.status === 'matched').length;
+    const flagged = trips.filter(t => t.status !== 'matched').length;
+    addLog(`${matched} matched, ${flagged} need review`, flagged > 0 ? 'warn' : 'ok');
+
+    setTimeout(() => showResults(trips), 700);
+
+  } catch(e) {
+    addLog('Error: ' + e.message, 'err');
+    setProgress(0, 'Error — check log above');
+    addLog('Tip: Make sure your API key is correct and the file is a valid PDF', 'warn');
+  }
+}
+
+function showResults(trips) {
+  setStep(3);
+  document.getElementById('progress-section').style.display = 'none';
+  document.getElementById('results-section').style.display = 'flex';
+
+  const matched = trips.filter(t => t.status === 'matched').length;
+  const flagged = trips.filter(t => t.status !== 'matched').length;
+  const totalAmt = trips.reduce((s,t) => s + (parseFloat(t.amount) || 0), 0);
+
+  document.getElementById('stat-total').textContent = trips.length;
+  document.getElementById('stat-matched').textContent = matched;
+  document.getElementById('stat-flagged').textContent = flagged;
+  document.getElementById('stat-amount').textContent = totalAmt.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  renderTable(trips, 'all');
+}
+
+function renderTable(trips, filter) {
+  const tbody = document.getElementById('results-body');
+  const filtered = filter === 'all' ? trips : trips.filter(t =>
+    filter === 'matched' ? t.status === 'matched' : t.status !== 'matched'
+  );
+
+  if (!filtered.length) {
+    tbody.innerHTML = `<tr><td colspan="12" style="text-align:center;padding:40px;color:var(--text3)">No ${filter} trips</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = '';
+  filtered.forEach((t, i) => {
+    const statusClass = t.status === 'matched' ? 'pill-matched' : 'pill-flagged';
+    const statusLabel = t.status === 'matched' ? '✓ MATCHED' : (t.status === 'verify' ? '⚠ VERIFY' : '✗ FLAGGED');
+    const flagHtml = (t.flags||[]).map(f => `<div class="flag-reason">→ ${f}</div>`).join('');
+
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="mono">${i+1}</td>
+      <td class="mono" style="color:var(--accent)">${t.linehaul_trip_no||'—'}</td>
+      <td class="mono">${t.date_trip||'—'}</td>
+      <td class="mono">${t.plate_no||'—'}</td>
+      <td style="font-size:11px;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${t.driver_name||'—'}</td>
+      <td style="font-size:11px;color:var(--text2)">${t.origin||'—'} → ${t.destination||'—'}</td>
+      <td class="mono">${t.or_number||'—'}</td>
+      <td style="font-size:11px;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${t.gas_station||'—'}</td>
+      <td class="mono">${t.liters||'—'}</td>
+      <td class="mono" style="color:var(--accent2)">${t.amount ? '₱'+parseFloat(t.amount).toLocaleString('en-PH',{minimumFractionDigits:2}) : '—'}</td>
+      <td><span class="status-pill ${statusClass}">${statusLabel}</span>${flagHtml}</td>
+      <td><button class="expand-btn" onclick="toggleDetail(${i})" title="Details">⊞</button></td>`;
+    tbody.appendChild(tr);
+
+    const detailTr = document.createElement('tr');
+    detailTr.id = 'detail-' + i;
+    detailTr.className = 'detail-row';
+    detailTr.innerHTML = `<td colspan="12">
+      <div class="detail-grid">
+        <div class="detail-item"><div class="dk">Trip Ticket No.</div><div class="dv">${t.trip_ticket_no||'—'}</div></div>
+        <div class="detail-item"><div class="dk">Fleet Type</div><div class="dv">${t.fleet_type||'—'}</div></div>
+        <div class="detail-item"><div class="dk">Driver ID</div><div class="dv">${t.driver_id||'—'}</div></div>
+        <div class="detail-item"><div class="dk">Receipt Date</div><div class="dv">${t.date_receipt||'—'}</div></div>
+        <div class="detail-item"><div class="dk">Price / Liter</div><div class="dv">${t.price_per_liter ? '₱'+t.price_per_liter : '—'}</div></div>
+        <div class="detail-item"><div class="dk">Allocated Liters</div><div class="dv">${t.allocated_liters||'—'}</div></div>
+        <div class="detail-item"><div class="dk">TIN Number</div><div class="dv">${t.tin_number||'—'}</div></div>
+        <div class="detail-item"><div class="dk">Gas Station Address</div><div class="dv">${t.gas_station_address||'—'}</div></div>
+      </div></td>`;
+    tbody.appendChild(detailTr);
+  });
+}
+
+function toggleDetail(i) {
+  const el = document.getElementById('detail-' + i);
+  el.style.display = el.style.display === 'table-row' ? 'none' : 'table-row';
+}
+
+function filterTable(filter, btn) {
+  state.filter = filter;
+  document.querySelectorAll('.filter-tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  renderTable(state.results, filter);
+}
+
+function exportToExcel() {
+  if (!state.results.length) return;
+  const headers = [
+    'NO','DATE OF TRIPS','TRIP TICKET #','FLEET TYPE','ORIGIN','DESTINATION',
+    "DRIVER'S NAME",'PLATE NO.','LINEHAUL TRIP NO.','# OF TRIPS',
+    'Consumption period start date','Consumption period end date',
+    'OR NO.','NAME OF GAS STATION','ADDRESS','TIN NUMBER',
+    'Consumption(No. of Liters)','ALLOCATED DIESEL','DIESEL PER OR',
+    'DIESEL AMOUNT','GAS REF','Remarks','VALIDATION STATUS','FLAGS'
+  ];
+  const rows = state.results.map((t,i) => [
+    i+1, t.date_trip, t.trip_ticket_no, t.fleet_type,
+    t.origin, t.destination, t.driver_name, t.plate_no,
+    t.linehaul_trip_no, 1,
+    t.date_trip, t.date_receipt||t.date_trip,
+    t.or_number, t.gas_station, t.gas_station_address, t.tin_number,
+    t.liters, t.allocated_liters, t.price_per_liter, t.amount,
+    '', (t.flags||[]).join('; '),
+    t.status === 'matched' ? 'MATCHED' : (t.status === 'verify' ? 'VERIFY' : 'FLAGGED'),
+    (t.flags||[]).join('; ')
+  ]);
+
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  ws['!cols'] = headers.map((_,i) => ({ wch: [6,14,18,10,10,18,28,12,20,8,16,16,14,26,32,18,12,12,12,14,8,24,14,28][i]||14 }));
+  XLSX.utils.book_append_sheet(wb, ws, 'fuel');
+
+  const period = document.getElementById('billing-period').value.trim().replace(/[^a-zA-Z0-9_\- ]/g,'');
+  XLSX.writeFile(wb, `TEI_Fuel_${period||'export'}.xlsx`);
+  showNotif('✓ Exported successfully', 'success');
+  setStep(4);
+}
+
+function showNotif(msg, type='success') {
+  const el = document.getElementById('notif');
+  el.textContent = msg;
+  el.className = 'notif show ' + type;
+  setTimeout(() => el.classList.remove('show'), 3500);
+}
+
+function resetApp() {
+  state.file = null;
+  state.results = [];
+  document.getElementById('batch-file').value = '';
+  document.getElementById('upload-card').classList.remove('has-file');
+  document.getElementById('file-info').style.display = 'none';
+  document.getElementById('progress-log').innerHTML = '';
+  document.getElementById('results-section').style.display = 'none';
+  document.getElementById('progress-section').style.display = 'none';
+  document.getElementById('upload-section').style.display = 'flex';
+  document.getElementById('period-badge').textContent = 'No period loaded';
+  document.getElementById('process-btn').disabled = true;
+  setStep(1);
+}
+</script>
+</body>
+</html>
